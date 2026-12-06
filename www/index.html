@@ -96,6 +96,8 @@ textarea{display:block;width:100%;min-height:120px;margin-top:6px;border:1px sol
   <div class="sec" id="detail"></div>
 </div>
 
+<script src="lib/capacitor.js"></script>
+<script src="lib/browser.js"></script>
 <script src="config.js"></script>
 <script>
 {
@@ -147,6 +149,17 @@ function fillIndustries(){
   sel.value = set.includes(cur) ? cur : "";
 }
 
+// App 內瀏覽：在 Android 上用 Chrome Custom Tabs 開啟原文，按返回鍵就回到 App
+function openInApp(url){
+  try {
+    const cap = window.Capacitor, br = window.capacitorBrowser && window.capacitorBrowser.Browser;
+    if (cap && cap.isNativePlatform && cap.isNativePlatform() && br){
+      br.open({ url, toolbarColor: "#1d2bd8", presentationStyle: "popover" });
+      return true;
+    }
+  } catch(e){}
+  return false;
+}
 function openCase(id){
   const c = cases().find(x => x.id === id); if (!c) return;
   openId = id;
@@ -162,7 +175,7 @@ function openCase(id){
     ${ideas.length ? `<div class="ideas"><h3>延伸點子</h3><ol>${ideas.map(i => `<li>${esc(i)}</li>`).join("")}</ol></div>` : ""}
     <div class="btns">
       <button class="btn" id="fav" aria-pressed="${!!favs[id]}">${favs[id] ? "★ 已收藏" : "☆ 收藏"}</button>
-      ${u ? `<a class="btn pri" href="${esc(u)}">閱讀原文</a>` : ""}
+      ${u ? `<a class="btn pri" id="read" href="${esc(u)}">閱讀原文</a>` : ""}
     </div>
     <label class="note">我的點子筆記（存在這支手機）<textarea id="note" placeholder="這個案例讓我想到…">${esc(notes[id] || "")}</textarea></label>`;
   $("#fav").onclick = () => {
@@ -170,6 +183,8 @@ function openCase(id){
     LS.set("radar.favs", favs);
     const b = $("#fav"); b.setAttribute("aria-pressed", !!favs[id]); b.textContent = favs[id] ? "★ 已收藏" : "☆ 收藏";
   };
+  const rd = $("#read");
+  if (rd) rd.onclick = e => { if (openInApp(u)) e.preventDefault(); };
   let t; $("#note").oninput = e => { clearTimeout(t); const v = e.target.value; t = setTimeout(() => {
     if (v.trim()) notes[id] = v; else delete notes[id]; LS.set("radar.notes", notes); }, 400); };
   const sh = $("#sheet"); sh.scrollTop = 0; sh.classList.add("open"); sh.setAttribute("aria-hidden","false");
