@@ -1,0 +1,16 @@
+{
+  "name": "startup-radar",
+  "version": "1.0.0",
+  "private": true,
+  "description": "創業案例雷達 Android App",
+  "scripts": {
+    "sync": "cap sync android"
+  },
+  "dependencies": {
+    "@capacitor/android": "8.6.3",
+    "@capacitor/core": "8.6.3"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "8.6.3"
+  }
+}

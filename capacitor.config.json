@@ -1,0 +1,8 @@
+{
+  "appId": "tw.zengli.startupradar",
+  "appName": "創業案例雷達",
+  "webDir": "www",
+  "android": {
+    "backgroundColor": "#ffffff"
+  }
+}

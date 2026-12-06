@@ -1,0 +1,79 @@
+# 自動編譯 Android App
+# 每次推送程式碼（不含每日案例資料）都會重新編譯 APK，放在 Releases 的「latest」。
+# 手機打開 Releases 頁面下載 startup-radar.apk 即可安裝。
+name: Build Android APK
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "www/data/**"
+      - "**.md"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-apk
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      HAS_UPLOAD_KEY: ${{ secrets.UPLOAD_KEYSTORE_BASE64 != '' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Copy web files into the Android project
+        run: npx cap sync android
+
+      - name: Build APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon --stacktrace
+          cp app/build/outputs/apk/debug/app-debug.apk ../startup-radar.apk
+
+      - name: Publish to Releases as latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete latest --yes --cleanup-tag || true
+          gh release create latest startup-radar.apk \
+            --title "創業案例雷達 v1.0.${{ github.run_number }}" \
+            --notes "用 Android 手機下載 startup-radar.apk 安裝。第一次安裝要允許「安裝不明來源的應用程式」。"
+
+      # 上架 Google Play 用（選用）：在 Settings → Secrets 設好 UPLOAD_KEYSTORE_BASE64 等四個值才會執行
+      - name: Build signed AAB for Google Play
+        if: ${{ env.HAS_UPLOAD_KEY == 'true' }}
+        env:
+          UPLOAD_KEYSTORE_PASSWORD: ${{ secrets.UPLOAD_KEYSTORE_PASSWORD }}
+          UPLOAD_KEY_ALIAS: ${{ secrets.UPLOAD_KEY_ALIAS }}
+          UPLOAD_KEY_PASSWORD: ${{ secrets.UPLOAD_KEY_PASSWORD }}
+        working-directory: android
+        run: |
+          echo "${{ secrets.UPLOAD_KEYSTORE_BASE64 }}" | base64 -d > "$RUNNER_TEMP/upload.jks"
+          export UPLOAD_KEYSTORE_PATH="$RUNNER_TEMP/upload.jks"
+          ./gradlew bundleRelease --no-daemon --stacktrace
+
+      - name: Keep the AAB as a download
+        if: ${{ hashFiles('android/app/build/outputs/bundle/release/*.aab') != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: google-play-aab
+          path: android/app/build/outputs/bundle/release/*.aab
