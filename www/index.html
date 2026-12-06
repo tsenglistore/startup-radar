@@ -110,6 +110,8 @@ let fSrc = "", fInd = "", fQ = "", openId = null;
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const str = v => typeof v === "string" && v.trim() ? v.trim() : "";
 const safeUrl = u => typeof u === "string" && u.startsWith("https://") ? u : "";
+const uniqTags = c => { const seen = new Set(); return [c.industry, ...(Array.isArray(c.tags)?c.tags:[])].filter(str)
+  .filter(t => { const k = t.trim().toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; }); };
 const cases = () => (data && Array.isArray(data.cases) ? data.cases : []).slice().sort((a,b) => String(b.date).localeCompare(String(a.date)));
 
 function renderList(){
@@ -128,7 +130,7 @@ function renderList(){
   $("#list").innerHTML = rows.length ? rows.map(c => `
     <button class="card" data-id="${esc(c.id)}">
       <div class="meta"><span class="src">${esc(c.source)}</span><span>${esc(c.date)}</span>
-        ${[c.industry, ...(Array.isArray(c.tags)?c.tags:[])].filter(str).slice(0,3).map(t => `<span class="tag">${esc(t)}</span>`).join("")}
+        ${uniqTags(c).slice(0,3).map(t => `<span class="tag">${esc(t)}</span>`).join("")}
         ${favs[c.id] ? '<span class="star">★ 已收藏</span>' : ""}</div>
       <h2>${esc(c.title || c.company)}</h2>
       <div class="co">${esc(c.company)}</div>
@@ -152,7 +154,7 @@ function openCase(id){
   const u = safeUrl(c.url);
   $("#sTitle").textContent = c.company || "案例";
   $("#detail").innerHTML = `
-    <div class="meta"><span class="src">${esc(c.source)}</span><span>${esc(c.date)}</span><span class="tag">${esc(c.industry)}</span></div>
+    <div class="meta"><span class="src">${esc(c.source)}</span><span>${esc(c.date)}</span>${uniqTags(c).map(t => `<span class="tag">${esc(t)}</span>`).join("")}</div>
     <h2>${esc(c.title)}</h2>
     <dl>${field("founder","創辦人背景")}${field("model","商業模式")}${field("revenue","獲利方式")}${field("funding","募資金額")}${field("failure","失敗原因／教訓")}</dl>
     ${str(c.takeaway) ? `<div class="take"><b>可以借鏡：</b>${esc(c.takeaway)}</div>` : ""}
