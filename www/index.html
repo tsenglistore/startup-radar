@@ -156,7 +156,7 @@ function openCase(id){
   $("#detail").innerHTML = `
     <div class="meta"><span class="src">${esc(c.source)}</span><span>${esc(c.date)}</span>${uniqTags(c).map(t => `<span class="tag">${esc(t)}</span>`).join("")}</div>
     <h2>${esc(c.title)}</h2>
-    <dl>${field("founder","創辦人背景")}${field("model","商業模式")}${field("revenue","獲利方式")}${field("funding","募資金額")}${field("failure","失敗原因／教訓")}</dl>
+    <dl>${field("founder","創辦人背景")}${field("model","商業模式")}${field("revenue","獲利方式")}${field("failure","失敗原因／教訓")}</dl>
     ${str(c.takeaway) ? `<div class="take"><b>可以借鏡：</b>${esc(c.takeaway)}</div>` : ""}
     ${ideas.length ? `<div class="ideas"><h3>延伸點子</h3><ol>${ideas.map(i => `<li>${esc(i)}</li>`).join("")}</ol></div>` : ""}
     <div class="btns">
