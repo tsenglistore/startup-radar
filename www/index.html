@@ -61,6 +61,23 @@ dd.na{color:var(--mute)}
 .btn[aria-pressed=true]{border-color:var(--acc);color:var(--acc);font-weight:700}
 label.note{display:block;margin-top:18px;font-size:14px;color:var(--mute)}
 textarea{display:block;width:100%;min-height:120px;margin-top:6px;border:1px solid var(--line);border-radius:12px;padding:12px;background:var(--card);font-size:16px;resize:vertical}
+.sortrow{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 10px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:999px;padding:3px;background:var(--card)}
+.seg button{border:0;background:transparent;height:34px;padding:0 14px;border-radius:999px;font-size:14px}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.cnt{font-size:13px;color:var(--mute)}
+.pick{display:block;width:100%;text-align:left;border:0;border-radius:16px;padding:16px;margin:0 0 14px;background:var(--acc);color:#fff;cursor:pointer}
+.pick .lab{font-size:13px;font-weight:700;opacity:.9;display:flex;gap:8px;align-items:center}
+.pick .lab i{font-style:normal;background:#ffc400;color:#14110f;border-radius:6px;padding:0 6px}
+.pick h2{font-size:19px;margin:6px 0 4px;color:#fff}
+.pick p{margin:0;font-size:14px;opacity:.92}
+.pick .go{margin-top:10px;font-size:14px;font-weight:700}
+.new{background:#ffc400;color:#14110f;border-radius:6px;padding:0 6px;font-size:12px;font-weight:700}
+.card.read{opacity:.62}
+.speed{background:var(--accbg);border-radius:14px;padding:14px;margin-top:12px}
+.speed h3{font-size:15px;margin:0 0 6px;color:var(--acc)}
+.speed p{margin:6px 0 0;font-size:15px}
+.speed b{color:var(--acc)}
 </style>
 </head>
 <body>
@@ -77,12 +94,15 @@ textarea{display:block;width:100%;min-height:120px;margin-top:6px;border:1px sol
     <button class="chip" data-v="自由財經" aria-pressed="false">自由財經</button>
     <button class="chip" data-v="天下雜誌" aria-pressed="false">天下雜誌</button>
     <button class="chip" data-v="Meet 創業小聚" aria-pressed="false">Meet 創業小聚</button>
+    <button class="chip" data-v="unread" aria-pressed="false">未讀</button>
     <button class="chip" data-v="fav" aria-pressed="false">我的收藏</button>
     <select class="chip" id="ind" aria-label="產業"><option value="">所有產業</option></select>
   </div>
 </div>
 <main>
   <p class="info" id="info"></p>
+  <div id="pick"></div>
+  <div class="sortrow"><div class="seg" id="sort"><button data-s="rec">為你推薦</button><button data-s="new">最新</button></div><span class="cnt" id="cnt"></span></div>
   <div id="list"></div>
 </main>
 
@@ -99,6 +119,7 @@ textarea{display:block;width:100%;min-height:120px;margin-top:6px;border:1px sol
 <script src="lib/capacitor.js"></script>
 <script src="lib/browser.js"></script>
 <script src="lib/app.js"></script>
+<script src="lib/notifications.js"></script>
 <script src="config.js"></script>
 <script>
 {
@@ -109,7 +130,13 @@ const LS = { get(k, d){ try { return JSON.parse(localStorage.getItem(k)) ?? d; }
 let data = LS.get("radar.cache", null);
 let favs = LS.get("radar.favs", {});
 let notes = LS.get("radar.notes", {});
+let readMap = LS.get("radar.read", {});
+let sortBy = LS.get("radar.sort", "rec");
+let daily = LS.get("radar.daily", null);
 let fSrc = "", fInd = "", fQ = "", openId = null;
+// 適合度：領域（電商／品牌／社群、AI 工具）×3、學生低成本可行×3、失敗教訓×2
+const score = c => { const f = c.fit || {}; return (f.domain||0)*3 + (f.student||0)*3 + (f.lesson||0)*2; };
+const todayTW = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Taipei" }).format(new Date());
 
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const str = v => typeof v === "string" && v.trim() ? v.trim() : "";
@@ -122,7 +149,9 @@ function renderList(){
   const q = fQ.toLowerCase();
   const all = cases();
   const rows = all.filter(c => {
-    if (fSrc === "fav" ? !favs[c.id] : (fSrc && c.source !== fSrc)) return false;
+    if (fSrc === "fav") { if (!favs[c.id]) return false; }
+    else if (fSrc === "unread") { if (readMap[c.id]) return false; }
+    else if (fSrc && c.source !== fSrc) return false;
     if (fInd && c.industry !== fInd) return false;
     if (q){
       const hay = [c.title,c.company,c.industry,c.founder,c.model,c.revenue,c.funding,c.failure,c.takeaway,(c.tags||[]).join(" "),(c.ideas||[]).join(" "),notes[c.id]||""].join(" ").toLowerCase();
@@ -130,10 +159,15 @@ function renderList(){
     }
     return true;
   });
+  if (sortBy === "rec") rows.sort((a,b) => score(b) - score(a) || String(b.date).localeCompare(String(a.date)));
+  document.querySelectorAll("#sort button").forEach(x => x.setAttribute("aria-pressed", x.dataset.s === sortBy));
+  const unread = all.filter(c => !readMap[c.id]).length;
+  $("#cnt").textContent = `${rows.length} 個・未讀 ${unread}`;
+  renderPick();
   $("#upd").textContent = data ? `${all.length} 個案例・更新於 ${data.updated || "未知"}` : "尚無資料";
   $("#list").innerHTML = rows.length ? rows.map(c => `
-    <button class="card" data-id="${esc(c.id)}">
-      <div class="meta"><span class="src">${esc(c.source)}</span><span>${esc(c.date)}</span>
+    <button class="card${readMap[c.id] ? " read" : ""}" data-id="${esc(c.id)}">
+      <div class="meta">${readMap[c.id] ? "" : '<span class="new">未讀</span>'}<span class="src">${esc(c.source)}</span><span>${esc(c.date)}</span>
         ${uniqTags(c).slice(0,3).map(t => `<span class="tag">${esc(t)}</span>`).join("")}
         ${favs[c.id] ? '<span class="star">★ 已收藏</span>' : ""}</div>
       <h2>${esc(c.title || c.company)}</h2>
@@ -143,6 +177,29 @@ function renderList(){
     : `<div class="empty">${all.length ? "沒有符合條件的案例" : "還沒有案例，按右上角重新整理"}</div>`;
 }
 
+// 今日精選：優先用排程挑好的 daily.json；沒有今天的就從沒選過、沒讀過的案例挑分數最高的
+function todayPick(){
+  const all = cases(); if (!all.length) return null;
+  const t = todayTW();
+  if (daily && daily.date === t){ const c = all.find(x => x.id === daily.id); if (c) return { c, reason: str(daily.reason) }; }
+  const used = new Set(((daily && daily.history) || []).map(h => h.id));
+  const pool = all.filter(c => !used.has(c.id) && !readMap[c.id]);
+  const list = pool.length ? pool : all.filter(c => !used.has(c.id));
+  const c = (list.length ? list : all).slice().sort((a,b) => score(b) - score(a))[0];
+  return c ? { c, reason: str(c.takeaway) } : null;
+}
+function renderPick(){
+  const box = $("#pick");
+  if (fQ || fSrc || fInd){ box.innerHTML = ""; return; }
+  const p = todayPick(); if (!p){ box.innerHTML = ""; return; }
+  box.innerHTML = `<button class="pick" data-id="${esc(p.c.id)}">
+    <div class="lab">今日精選 ${readMap[p.c.id] ? "" : "<i>未讀</i>"}<span style="font-weight:400">${esc(todayTW())}</span></div>
+    <h2>${esc(p.c.title || p.c.company)}</h2>
+    <p>${esc(p.reason)}</p>
+    <div class="go">花 1 分鐘看看 →</div></button>`;
+  box.firstElementChild.onclick = () => openCase(p.c.id);
+}
+function openPick(){ const p = todayPick(); if (p) openCase(p.c.id); }
 function fillIndustries(){
   const sel = $("#ind"), cur = sel.value;
   const set = [...new Set(cases().map(c => str(c.industry)).filter(Boolean))].sort();
@@ -164,6 +221,7 @@ function openInApp(url){
 function openCase(id){
   const c = cases().find(x => x.id === id); if (!c) return;
   openId = id;
+  if (!readMap[id]){ readMap[id] = Date.now(); LS.set("radar.read", readMap); }
   const field = (k, label) => { const v = str(c[k]); return `<dt>${label}</dt><dd class="${!v || v === NA ? "na" : ""}">${esc(v || NA)}</dd>`; };
   const ideas = Array.isArray(c.ideas) ? c.ideas.filter(str) : [];
   const u = safeUrl(c.url);
@@ -171,8 +229,11 @@ function openCase(id){
   $("#detail").innerHTML = `
     <div class="meta"><span class="src">${esc(c.source)}</span><span>${esc(c.date)}</span>${uniqTags(c).map(t => `<span class="tag">${esc(t)}</span>`).join("")}</div>
     <h2>${esc(c.title)}</h2>
+    <div class="speed"><h3>30 秒看懂</h3>
+      <p><b>公司：</b>${esc(c.company)}</p>
+      ${str(c.takeaway) ? `<p><b>重點：</b>${esc(c.takeaway)}</p>` : ""}
+      ${ideas[0] ? `<p><b>你可以試：</b>${esc(ideas[0])}</p>` : ""}</div>
     <dl>${field("founder","創辦人背景")}${field("model","商業模式")}${field("revenue","獲利方式")}${field("failure","失敗原因／教訓")}</dl>
-    ${str(c.takeaway) ? `<div class="take"><b>可以借鏡：</b>${esc(c.takeaway)}</div>` : ""}
     ${ideas.length ? `<div class="ideas"><h3>延伸點子</h3><ol>${ideas.map(i => `<li>${esc(i)}</li>`).join("")}</ol></div>` : ""}
     <div class="btns">
       <button class="btn" id="fav" aria-pressed="${!!favs[id]}">${favs[id] ? "★ 已收藏" : "☆ 收藏"}</button>
@@ -204,6 +265,7 @@ document.querySelectorAll("#src button.chip").forEach(b => b.onclick = () => {
   document.querySelectorAll("#src button.chip").forEach(x => x.setAttribute("aria-pressed", x === b));
   renderList();
 });
+document.querySelectorAll("#sort button").forEach(b => b.onclick = () => { sortBy = b.dataset.s; LS.set("radar.sort", sortBy); renderList(); window.scrollTo(0, 0); });
 $("#ind").onchange = e => { fInd = e.target.value; renderList(); };
 let qt; $("#q").oninput = e => { clearTimeout(qt); qt = setTimeout(() => { fQ = e.target.value.trim(); renderList(); }, 150); };
 
@@ -226,6 +288,12 @@ async function load(force){
     try { const r = await fetch("data/cases.json"); const d = await r.json(); if (valid(d)) got = d; } catch(e){}
   }
   if (got){ data = got; LS.set("radar.cache", data); }
+  // 今日精選資料
+  let dg = null;
+  const dUrl = remote ? remote.replace(/cases\.json$/, "daily.json") : "";
+  if (dUrl){ try { const r = await fetch(dUrl + "?t=" + Date.now(), { cache: "no-store" }); if (r.ok) dg = await r.json(); } catch(e){} }
+  if (!dg){ try { const r = await fetch("data/daily.json"); dg = await r.json(); } catch(e){} }
+  if (dg && dg.date && (!daily || dg.date >= daily.date)){ daily = dg; LS.set("radar.daily", daily); }
   btn.classList.remove("spin");
   fillIndustries(); renderList();
 }
@@ -248,6 +316,29 @@ try {
     });
   }
 } catch(e){}
+// 每天早上 7:00 提醒看今日精選（手機本地通知，不需要網路伺服器）
+async function setupNotify(){
+  try {
+    const LN = window.capacitorLocalNotifications && window.capacitorLocalNotifications.LocalNotifications;
+    if (!LN || !window.Capacitor || !Capacitor.isNativePlatform()) return;
+    LN.addListener("localNotificationActionPerformed", () => { setTimeout(openPick, 300); });
+    let perm = await LN.checkPermissions();
+    if (perm.display === "prompt" || perm.display === "prompt-with-rationale") perm = await LN.requestPermissions();
+    if (perm.display !== "granted"){ $("#info").textContent = "通知已關閉；想收到每天 7:00 的今日精選，可到手機設定開啟本 App 的通知。"; return; }
+    const pend = await LN.getPending();
+    const has = (pend.notifications || []).some(n => String(n.id) === "7");
+    if (!has || LS.get("radar.notifyVer", 0) < 1){
+      if (has) await LN.cancel({ notifications: [{ id: 7 }] });
+      await LN.schedule({ notifications: [{
+        id: 7, title: "今日精選已更新", body: "花 1 分鐘看今天最值得參考的創業案例",
+        schedule: { on: { hour: 7, minute: 0 }, allowWhileIdle: true },
+        smallIcon: "ic_stat_radar", iconColor: "#1D2BD8"
+      }] });
+      LS.set("radar.notifyVer", 1);
+    }
+  } catch(e){}
+}
+setupNotify();
 document.addEventListener("visibilitychange", () => { if (!document.hidden) load(false); });
 renderList();
 load(false);
