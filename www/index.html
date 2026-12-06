@@ -98,6 +98,7 @@ textarea{display:block;width:100%;min-height:120px;margin-top:6px;border:1px sol
 
 <script src="lib/capacitor.js"></script>
 <script src="lib/browser.js"></script>
+<script src="lib/app.js"></script>
 <script src="config.js"></script>
 <script>
 {
@@ -229,6 +230,24 @@ async function load(force){
   fillIndustries(); renderList();
 }
 $("#refresh").onclick = () => load(true);
+
+// Android 返回鍵：先關閉案例頁，再清除搜尋與篩選，最後才把 App 縮到背景
+try {
+  const capApp = window.capacitorApp && window.capacitorApp.App;
+  if (capApp && window.Capacitor && Capacitor.isNativePlatform()){
+    capApp.addListener("backButton", () => {
+      if ($("#sheet").classList.contains("open")){ history.back(); return; }
+      if (fQ || fSrc || fInd){
+        fQ = ""; fSrc = ""; fInd = "";
+        $("#q").value = ""; $("#ind").value = "";
+        document.querySelectorAll("#src button.chip").forEach(x => x.setAttribute("aria-pressed", x.dataset.v === ""));
+        renderList(); window.scrollTo(0, 0); return;
+      }
+      if (window.scrollY > 200){ window.scrollTo({ top: 0, behavior: "smooth" }); return; }
+      capApp.minimizeApp();
+    });
+  }
+} catch(e){}
 document.addEventListener("visibilitychange", () => { if (!document.hidden) load(false); });
 renderList();
 load(false);
