@@ -222,7 +222,6 @@ function openCase(id){
   openId = id;
   if (!readMap[id]){ readMap[id] = Date.now(); LS.set("radar.read", readMap); }
   const field = (k, label) => { const v = str(c[k]); return `<dt>${label}</dt><dd class="${!v || v === NA ? "na" : ""}">${esc(v || NA)}</dd>`; };
-  const ideas = Array.isArray(c.ideas) ? c.ideas.filter(str) : [];
   const u = safeUrl(c.url);
   $("#sTitle").textContent = c.company || "案例";
   $("#detail").innerHTML = `
@@ -230,10 +229,8 @@ function openCase(id){
     <h2>${esc(c.title)}</h2>
     <div class="speed"><h3>30 秒看懂</h3>
       <p><b>公司：</b>${esc(c.company)}</p>
-      ${str(c.takeaway) ? `<p><b>重點：</b>${esc(c.takeaway)}</p>` : ""}
-      ${ideas[0] ? `<p><b>你可以試：</b>${esc(ideas[0])}</p>` : ""}</div>
+      ${str(c.takeaway) ? `<p><b>重點：</b>${esc(c.takeaway)}</p>` : ""}</div>
     <dl>${field("founder","創辦人背景")}${field("model","商業模式")}${field("revenue","獲利方式")}${field("failure","失敗原因／教訓")}</dl>
-    ${ideas.length ? `<div class="ideas"><h3>延伸點子</h3><ol>${ideas.map(i => `<li>${esc(i)}</li>`).join("")}</ol></div>` : ""}
     <div class="btns">
       <button class="btn" id="fav" aria-pressed="${!!favs[id]}">${favs[id] ? "★ 已收藏" : "☆ 收藏"}</button>
       ${u ? `<a class="btn pri" id="read" href="${esc(u)}">閱讀原文</a>` : ""}
